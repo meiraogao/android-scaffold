@@ -16,20 +16,21 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@v4
         with:
-          # action 默认安装 'tools platform-tools'，而 tools 包已从 SDK 仓库下线，
-          # sdkmanager 会以退出码 1 失败并让后续步骤全部 skipped；cmdline-tools 由 action 自己安装，
-          # 这里显式只保留 platform-tools，SDK 准备与许可接受的意图不变。
+          # v3 默认安装 'tools platform-tools'，而 tools 包已从 SDK 仓库下线，
+          # sdkmanager 会以退出码 1 失败并让后续步骤全部 skipped；v4 默认值已改为 'platform-tools'
+          # 并对显式传入的 tools 只告警跳过，这里继续显式声明 platform-tools，
+          # 不依赖默认值，SDK 准备与许可接受（默认接受）的意图不变。
           packages: 'platform-tools'
       - name: Install Android SDK
         run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5
       - name: Build, unit tests and lint
         run: ./gradlew assembleDebug testDebugUnitTest lint assembleRelease testReleaseUnitTest --console=plain
       - name: Verify release excludes debug demo
