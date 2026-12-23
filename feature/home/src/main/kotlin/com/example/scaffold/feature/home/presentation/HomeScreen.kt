@@ -39,7 +39,7 @@ fun HomeScreen(state: HomeUiState, onRetry: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(12.dp, androidx.compose.ui.Alignment.CenterVertically),
             ) {
                 Text(stringResource(errorText(state.errorCode)))
-                CorrelationInfo(state.correlationId)
+                DiagnosticInfo(state)
                 Button(onClick = onRetry) { Text(stringResource(R.string.retry)) }
             }
             HomeStatus.CONTENT -> LazyColumn(
@@ -52,7 +52,7 @@ fun HomeScreen(state: HomeUiState, onRetry: () -> Unit) {
                     item {
                         Column {
                             Text(stringResource(R.string.cached_content_notice))
-                            CorrelationInfo(state.correlationId)
+                            DiagnosticInfo(state)
                             Button(onClick = onRetry) { Text(stringResource(R.string.retry)) }
                         }
                     }
@@ -71,6 +71,16 @@ fun HomeScreen(state: HomeUiState, onRetry: () -> Unit) {
 }
 
 @Composable
+private fun DiagnosticInfo(state: HomeUiState) {
+    // 错误态与缓存兜底态都把错误码上屏，便于用户把界面现象和日志里的同一次操作对上；
+    // 只显示本地错误码，不显示服务端原始 message。
+    state.errorCode?.let { code ->
+        Text(stringResource(R.string.error_code, code), style = MaterialTheme.typography.bodySmall)
+    }
+    CorrelationInfo(state.correlationId)
+}
+
+@Composable
 private fun CorrelationInfo(correlationId: String?) {
     correlationId?.let { id ->
         SelectionContainer { Text(stringResource(R.string.correlation_id, id), style = MaterialTheme.typography.bodySmall) }
@@ -78,7 +88,7 @@ private fun CorrelationInfo(correlationId: String?) {
 }
 
 @StringRes
-private fun errorText(errorCode: String?): Int = when (errorCode) {
+internal fun errorText(errorCode: String?): Int = when (errorCode) {
     "NETWORK" -> R.string.error_network
     "TIMEOUT" -> R.string.error_timeout
     else -> R.string.error_generic

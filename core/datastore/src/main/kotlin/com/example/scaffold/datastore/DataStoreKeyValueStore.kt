@@ -16,6 +16,8 @@ import com.example.scaffold.result.AppResult
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -32,20 +34,32 @@ class DataStoreKeyValueStore(
 ) : KeyValueStore {
     private val mutex = Mutex()
 
-    override suspend fun read(key: String): String? = access("read") {
+    override suspend fun read(key: String, correlationId: String?): String? = access("read", correlationId) {
         mutex.withLock { dataStore.data.first()[stringPreferencesKey(key)] }
     }
 
-    override suspend fun write(key: String, value: String) {
-        access("write") { mutex.withLock { dataStore.edit { it[stringPreferencesKey(key)] = value }; Unit } }
+    override suspend fun write(key: String, value: String, correlationId: String?) {
+        access("write", correlationId) {
+            mutex.withLock {
+                // 落盘前再确认未取消：已取消的协程仍可能让 DataStore 提交写入，
+                // 被取消的请求不能留下缓存副作用。写入过程中才取消的写入无法回滚，
+                // 这里只保证取消已生效时不再发起新的副作用。
+                currentCoroutineContext().ensureActive()
+                dataStore.edit { it[stringPreferencesKey(key)] = value }
+                Unit
+            }
+        }
     }
 
-    private suspend fun <T> access(operation: String, block: suspend () -> T): T {
+    private suspend fun <T> access(operation: String, correlationId: String?, block: suspend () -> T): T {
         val started = System.nanoTime()
+        // 关联 ID 由调用方透传；拿不到就不写这个字段，不伪造。
+        val correlation = correlationId?.let { arrayOf<Pair<String, Any?>>("correlationId" to it) } ?: emptyArray()
         try {
             return block().also {
                 log.debug("storage_completed", log.safeFields(
-                    "operation" to operation, "result" to "success", "durationMs" to elapsedMillis(started),
+                    "operation" to operation, *correlation,
+                    "result" to "success", "durationMs" to elapsedMillis(started),
                 ))
             }
         } catch (cancelled: CancellationException) {
@@ -56,9 +70,11 @@ class DataStoreKeyValueStore(
                 is IOException -> "STORAGE_IO"
                 else -> "STORAGE_UNEXPECTED"
             }
-            // KeyValueStore 不传关联 ID，不伪造；调用方 Repository 记录带操作 ID 的失败与异常栈。
+            // 存储层只记录类型化错误码与异常类型，原始 message/cause 不入日志；
+            // 调用方 Repository 另外记录带关联 ID 的失败与异常栈。
             log.error("storage_completed", log.safeFields(
-                "operation" to operation, "result" to "failure", "errorCode" to code,
+                "operation" to operation, *correlation,
+                "result" to "failure", "errorCode" to code,
                 "failureReason" to error.javaClass.simpleName, "durationMs" to elapsedMillis(started),
             ))
             throw KeyValueStoreException(code, error)
@@ -83,8 +99,10 @@ private object PreferenceStores {
 }
 
 /** 保持原接口兼容；希望直接消费 AppResult 的调用者可使用这两个扩展，取消不转成失败。 */
-suspend fun KeyValueStore.readResult(key: String): AppResult<String?> = storeResult { read(key) }
-suspend fun KeyValueStore.writeResult(key: String, value: String): AppResult<Unit> = storeResult { write(key, value) }
+suspend fun KeyValueStore.readResult(key: String, correlationId: String? = null): AppResult<String?> =
+    storeResult { read(key, correlationId) }
+suspend fun KeyValueStore.writeResult(key: String, value: String, correlationId: String? = null): AppResult<Unit> =
+    storeResult { write(key, value, correlationId) }
 
 private suspend fun <T> storeResult(block: suspend () -> T): AppResult<T> = try {
     AppResult.Success(block())
