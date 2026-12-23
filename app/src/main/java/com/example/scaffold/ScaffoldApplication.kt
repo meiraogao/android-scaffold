@@ -1,30 +1,30 @@
 package com.example.scaffold
 
 import android.app.Application
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import com.example.scaffold.common.AndroidLog
 import com.example.scaffold.common.SafeLog
-import com.example.scaffold.datastore.InMemoryKeyValueStore
+import com.example.scaffold.datastore.persistentKeyValueStore
 import com.example.scaffold.feature.home.data.HomeRepository
 import com.example.scaffold.feature.home.data.KeyValueHomeLocalDataSource
-import com.example.scaffold.feature.home.data.MockHomeNetworkClient
 import com.example.scaffold.feature.home.data.NetworkHomeRemoteDataSource
 import com.example.scaffold.feature.home.domain.HomeLoader
 import com.example.scaffold.feature.home.presentation.HomeViewModel
 import com.example.scaffold.network.NetworkExecutor
 
-/** 应用级根组装点保留 store/客户端实例，Activity 重建不会丢失进程内缓存。 */
+/** 应用级根组装点保留 store/客户端实例，缓存真实落盘，Activity/进程重建后均可读取。 */
 class ScaffoldApplication : Application() {
-    val container by lazy { AppContainer() }
+    val container by lazy { AppContainer(this) }
 }
 
-class AppContainer {
+class AppContainer(context: Context) {
     private val log: SafeLog = AndroidLog(debugEnabled = BuildConfig.DEBUG)
-    private val store = InMemoryKeyValueStore()
-    val mockClient = MockHomeNetworkClient()
+    private val store = persistentKeyValueStore(context, "scaffold_" + BuildConfig.BUILD_TYPE, log)
+    val variantServices = VariantServices()
     private val repository = HomeRepository(
-        NetworkHomeRemoteDataSource(NetworkExecutor(mockClient, log)),
+        NetworkHomeRemoteDataSource(NetworkExecutor(variantServices.client, log)),
         KeyValueHomeLocalDataSource(store),
         log,
     )

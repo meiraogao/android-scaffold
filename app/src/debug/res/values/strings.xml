@@ -1,0 +1,4 @@
+<resources>
+    <string name="mock_go_offline">演示离线加载</string>
+    <string name="mock_go_online">恢复模拟网络</string>
+</resources>

@@ -21,10 +21,10 @@ interface HomeLocalDataSource {
 /** 真正读写条目 JSON；重建 data source 也能从同一 store 恢复，不依赖额外内存缓存。 */
 class KeyValueHomeLocalDataSource(private val store: KeyValueStore) : HomeLocalDataSource {
     override suspend fun read(): List<HomeItem> = store.read("home.items.v1")
-        ?.let(HomeItemJson::decode)?.map { HomeItem(it.id, it.title, it.subtitle) }.orEmpty()
+        ?.let(HomeCacheJson::decode).orEmpty()
 
     override suspend fun save(items: List<HomeItem>) {
-        store.write("home.items.v1", HomeItemJson.encode(items.map { RemoteHomeItem(it.id, it.title, it.subtitle) }))
+        store.write("home.items.v1", HomeCacheJson.encode(items))
     }
 }
 

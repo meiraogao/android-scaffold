@@ -14,7 +14,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -25,28 +24,14 @@ import com.example.scaffold.feature.home.R
 import com.example.scaffold.ui.LoadingContent
 
 @Composable
-fun HomeRoute(
-    viewModel: HomeViewModel,
-    offlineSimulation: Boolean = false,
-    onToggleOffline: (() -> Unit)? = null,
-) {
+fun HomeRoute(viewModel: HomeViewModel) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    HomeScreen(state, viewModel::reload, offlineSimulation, onToggleOffline)
+    HomeScreen(state, viewModel::reload)
 }
 
 @Composable
-fun HomeScreen(
-    state: HomeUiState,
-    onRetry: () -> Unit,
-    offlineSimulation: Boolean = false,
-    onToggleOffline: (() -> Unit)? = null,
-) {
+fun HomeScreen(state: HomeUiState, onRetry: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
-        if (onToggleOffline != null) {
-            TextButton(onClick = onToggleOffline, modifier = Modifier.padding(horizontal = 16.dp)) {
-                Text(stringResource(if (offlineSimulation) R.string.mock_go_online else R.string.mock_go_offline))
-            }
-        }
         when (state.status) {
             HomeStatus.LOADING -> LoadingContent(Modifier.weight(1f))
             HomeStatus.ERROR -> Column(
