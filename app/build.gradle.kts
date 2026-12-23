@@ -1,16 +1,14 @@
-plugins { id("org.jetbrains.kotlin.plugin.compose")
-    id("com.example.scaffold.android.application") }
-
-android { buildFeatures { compose = true }
-    namespace = "com.example.scaffold" }
+plugins { id("com.example.scaffold.android.application.compose") }
 
 dependencies {
+    implementation(project(":core:common"))
     implementation(project(":core:datastore"))
     implementation(project(":core:network"))
     implementation(project(":core:designsystem"))
-    implementation(project(":core:ui"))
     implementation(project(":feature:home"))
+    implementation(libs.androidx.appcompat)
     implementation(libs.androidx.activity.compose)
-    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.navigation.compose)
+    debugImplementation(libs.androidx.compose.ui.tooling)
 }

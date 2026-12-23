@@ -1,65 +1,97 @@
 # Android Scaffold
 
-一个可直接复制起步的开源 Android 项目脚手架。它提供 Kotlin、Jetpack Compose、协程/Flow、Gradle Kotlin DSL、Version Catalog 和可替换的数据边界，让新项目优先编写业务规则，而不是重复搭建基础设施。
+用于新项目起步的 Kotlin / Jetpack Compose 多模块脚手架。示例无真实后端、域名或账号，默认运行本地 Mock；它展示可替换的网络、缓存与页面闭环，而不是一个已接入服务端的产品。
 
 ## 特性
 
-- `app` 壳、`core` 基础能力、`feature` 业务模块三层结构，feature 之间不互相依赖。
-- `build-logic` 约定插件统一 Android/Kotlin/Compose 配置，版本集中在 `gradle/libs.versions.toml`。
-- `AppResult` 统一成功/失败结果；网络请求携带 `correlationId`，日志白名单过滤 Token、密钥和密码字段。
-- Home 示例完整演示远端数据 -> 本地缓存 -> Repository -> ViewModel -> Compose -> Navigation。
-- 手写构造注入便于理解和替换；可按规模接入 Hilt/Koin。
-- Apache-2.0 License，适合二次开源和商业项目。
+- `app → feature → core` 单向依赖，feature 之间通过导航参数或稳定接口解耦。
+- `build-logic` 提供 Android application/library 及 Compose 组合插件；namespace 从模块路径推导。
+- 插件、依赖、SDK 和应用版本唯一维护于 `gradle/libs.versions.toml`，使用 Gradle 8.13 Wrapper。
+- 通用请求执行器：结果封装、解码、5 秒超时、最多三次幂等 GET 重试（200 → 400ms 退避），正确传播取消。
+- ViewModel → Repository → 网络共用关联 ID；可用的 logcat 后端、字段白名单和脱敏测试。
+- Home 示例演示远端 JSON → 仓库 → JSON 缓存 → ViewModel/Flow → Compose → 导航；可切换模拟离线，观察缓存提示与重试。
+- Release 默认开启 R8/资源压缩，提供环境变量签名模板；Apache-2.0 全文许可、单测与 CI 配置。
 
-## 技术基线
+## 技术基线与快速开始
 
-AGP 8.13.2、Kotlin 2.3.20、JDK 17（本机使用 JDK 21 也可构建）、compileSdk/targetSdk 36、minSdk 26。Compose BOM、Lifecycle、Navigation、DataStore、协程版本统一由 version catalog 管理。
+固定 AGP 8.13.2、Kotlin 2.3.20、compileSdk/targetSdk 36、minSdk 26。安装 **JDK 17** 与 Android SDK Platform 36；Gradle 编译由 `jvmToolchain(17)` 固定到 JDK 17，不能只装 JDK 21 然后依赖默认 JVM target。Gradle 启动器可运行于 17/21，但构建机仍需可发现的 JDK 17。
 
-## 快速开始
+在仓库根目录执行：
 
 ```bash
-# Android SDK 路径未被环境变量发现时，创建本地文件（该文件已被 gitignore）
+# 推荐设置 JAVA_HOME 指向已安装的 JDK 17。
+# 未配置 ANDROID_HOME 时，创建本机文件；替换占位路径，该文件不会提交。
 printf 'sdk.dir=/你的/Android/sdk\n' > local.properties
-./gradlew assembleDebug
-./gradlew testDebugUnitTest
-./gradlew lint
+./gradlew assembleDebug testDebugUnitTest lint
 ```
 
-`app/build/outputs/apk/debug/app-debug.apk` 是可安装的调试包。示例页使用本地 Mock，不需要域名、账号或密钥；接入真实服务时实现 `core:network` 的 `NetworkClient` 接口。
+产物：`app/build/outputs/apk/debug/app-debug.apk`。安装后先正常加载，再点击「演示离线加载」：可看到三次请求尝试与缓存提示；点击「恢复模拟网络」重新加载。调试日志用 `adb logcat -s Scaffold` 观察，按页面可复制的关联 ID 关联各层事件。首次加载前进入离线状态且没有缓存时显示本地错误文案，服务端原始消息不会直接上屏。
 
-## 目录结构
+## 模块结构
 
 ```text
-app/                         应用壳、根依赖组装、Navigation 注册
-build-logic/convention/      Android application/library 约定插件
-core/common/                 关联 ID、日志接口与敏感字段过滤
-core/result/                 AppResult 结果封装
-core/network/                网络边界、Mock 客户端、远端 DTO
-core/datastore/              本地键值存储边界与内存实现
-core/designsystem/           Compose 主题和基础 Surface
-core/ui/                     可复用加载/错误组件
-feature/home/                示例 feature：data/domain/presentation 分层
-docs/                        架构、新增模块和扩展点说明
+app/                         根依赖组装、NavHost、安全区、应用资源
+build-logic/convention/      Android/Compose、namespace、JDK、Release 约定
+core/common/                 关联 ID、SafeLog、AndroidLog、字段白名单
+core/result/                 AppResult 成功/失败结果
+core/network/                无业务的传输接口、请求执行/超时/重试/解码
+core/datastore/              KeyValueStore 接口、线程安全内存实现
+core/designsystem/           跟随系统深色的主题与 Surface
+core/ui/                     通用异步状态组件
+feature/home/
+  data/                      Home DTO、Mock 传输、JSON 适配器、缓存与仓库
+  domain/                    Home 模型、加载接口、离线回退元信息
+  presentation/              ViewModel、状态机与 Compose 页面
+docs/                        架构、新增模块、扩展说明及修复验证记录
+.github/workflows/           本地提交的 GitHub Actions 构建配置
 ```
-
-## 新增 Feature
-
-完整步骤见 [`docs/新增模块指南.md`](docs/新增模块指南.md)。核心流程是：在 `settings.gradle.kts` include 新模块；使用 `com.example.scaffold.android.library`；只依赖需要的 core；按 `data/domain/presentation` 分层；在 app 注册导航路由和根依赖；补充单测后运行构建与 lint。Feature 之间通过 Navigation 参数或 core 中的稳定接口通信，禁止直接互相依赖。
-
-## 设计来源和重新设计
-
-借鉴 CoolMallKotlin 的思路：用约定插件减少模块重复配置；按 core 能力和 feature 业务拆分；Compose 主题、通用 UI、ViewModel 分层和 Repository 边界集中复用。这些只是结构经验，未复制其业务代码、资源、包名、文案、接口协议或品牌。
-
-本脚手架重新设计了无业务品牌的 `com.example.scaffold` 包名；使用 `AppResult` + `correlationId` 统一错误和诊断链路；用 `NetworkClient`、`KeyValueStore` 接口配合可运行 Mock 让首次启动无需后端；默认采用手写构造注入，避免新项目被 DI 框架锁定；只让 Compose 模块启用 Compose 编译器，保持纯 Kotlin core 模块轻量。
 
 ## 选型与替换
 
-- 网络：当前是 `NetworkClient` 接口和 `MockNetworkClient`，真实项目可在 `core:network` 内实现 Retrofit/OkHttp 或 Ktor，Repository 不变。
-- 本地存储：当前用 `KeyValueStore` 和内存实现保证示例可重复；可实现 DataStore Preferences 或 Room，feature 只依赖接口。
-- DI：当前由 `MainActivity` 的 `ViewModelFactory` 手动组装，模块边界明确后可换成 Hilt/Koin。
-- 图片：首版没有业务图片依赖；需要时在独立 core/image 或 feature 内加入 Coil，并保持模型只暴露 URL。
-- 导航：使用 Navigation Compose 字符串 route；大型应用可集中定义 typed route 或替换为其他导航方案。
+| 能力 | 首版选择与原因 | 替换入口 |
+| --- | --- | --- |
+| DI | 手写构造注入，依赖显式、无额外生成插件 | `app/ScaffoldApplication.kt` 的 AppContainer；可改 Hilt/Koin |
+| 网络 | 业务无关 NetworkClient + NetworkExecutor，Mock 无需后端即可运行 | 实现 NetworkClient，注入执行器；业务 DTO 留在 feature |
+| 序列化 | kotlinx.serialization JSON 树与显式适配器，无反射/生成要求 | feature/data 的 HomeItemJson，可换生成 serializer/Moshi |
+| 本地存储 | Mutex 保护的内存 KeyValueStore，条目以 JSON 真正读写 | 实现 KeyValueStore 为 DataStore/Room；当前不跨进程持久化 |
+| 导航 | Navigation Compose，app 集中注册、feature 不相互依赖 | 根 NavHost；可改类型安全 route |
+| 图片 | 首版无图片依赖，避免未使用 SDK 进入 APK | 业务需要时加入 Coil，并隔离实现 |
+| 日志 | SafeLog + AndroidLog，最终输出口显式字段白名单 | app 统一注入；Release 保留错误，不打印异常原始 message/cause |
 
-## 贡献
+**缓存边界：** 同一个 store 上重建数据源可以读回序列化条目；AppContainer 保留进程级 store，Activity 重建可复用。杀进程后内存数据丢失，真实 DataStore 尚未接入，不能把此示例视为持久化实现。回退数据带 `fromCache/errorCode/correlationId`，页面明确标注离线。
 
-请先阅读 [`CONTRIBUTING.md`](CONTRIBUTING.md)，保持中文注释与关键链路日志，新增模块需补文档和测试。提交前执行 `assembleDebug`、`testDebugUnitTest` 和可运行时的 `lint`。
+## 网络安全
+
+已声明 `INTERNET` 权限，manifest 引用了只允许 HTTPS 的 `res/xml/network_security_config.xml`：
+
+```xml
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+</network-security-config>
+```
+
+targetSdk 36 下明文 HTTP 默认不允许。若联调确需 HTTP，应在 debug 源集覆盖 `networkSecurityConfig`，仅为指定测试域配置 `domain-config`；不要全局放开或把开发例外带入 Release。详见 [扩展点说明](docs/扩展点说明.md)。
+
+## Release 与测试
+
+`./gradlew assembleRelease` 默认生成压缩后的 **unsigned APK**；不填假密钥、不自动使用 debug 签名。正式签名前同时设置：
+
+```bash
+export SCAFFOLD_KEYSTORE_PATH='/绝对路径/release.jks'
+export SCAFFOLD_KEYSTORE_PASSWORD='通过安全的本机/CI密钥注入'
+export SCAFFOLD_KEY_ALIAS='你的别名'
+export SCAFFOLD_KEY_PASSWORD='通过安全的本机/CI密钥注入'
+./gradlew assembleRelease
+```
+
+不要把密钥或上述真实值写入仓库。四项只填一部分会在配置阶段失败；实际签名与发布须由项目 owner 单独配置并验证。
+
+单测覆盖 AppResult、日志字段过滤、并发 store、网络超时/重试/取消、仓库异常/缓存回退及 ViewModel 加载 → 错误 → 重试状态机。`assembleDebugAndroidTest` 可编译检查，但当前没有仪器测试源集/runner；它的成功不代表真机验收。CI 文件只配置上述三项检查，本轮未触发远端 CI。
+
+## 设计来源
+
+**借鉴思路：** CoolMallKotlin 的约定插件、按职责划分 core/feature、主题与通用组件、Repository/ViewModel 分层。未复制业务代码、资源、文案、包名、品牌或协议。
+
+**自主设计：** 无业务品牌的包名；feature 自有业务 DTO；通用执行器与可取消的有界重试；从用户操作起贯穿的关联 ID；默认拒绝未知字段的日志白名单；带诊断元信息的离线回退；显式 JSON 适配器与手写组装根。这样可以保持 core 稳定，同时让示例在无后端的环境下实际运行、触发失败和验证扩展点。
+
+新增模块按 [新增模块指南](docs/新增模块指南.md) 执行；架构边界见 [架构说明](docs/架构说明.md)，贡献规范见 [CONTRIBUTING](CONTRIBUTING.md)。

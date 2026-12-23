@@ -1,8 +1,4 @@
-plugins { id("org.jetbrains.kotlin.plugin.compose")
-    id("com.example.scaffold.android.library") }
-
-android { buildFeatures { compose = true }
-    namespace = "com.example.scaffold.feature.home" }
+plugins { id("com.example.scaffold.android.library.compose") }
 
 dependencies {
     implementation(project(":core:common"))
@@ -13,8 +9,9 @@ dependencies {
     implementation(project(":core:ui"))
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
-    implementation(libs.androidx.navigation.compose)
     implementation(libs.kotlinx.coroutines.core)
+    implementation(libs.kotlinx.serialization.json)
+    debugImplementation(libs.androidx.compose.ui.tooling)
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
 }

@@ -3,48 +3,49 @@ package com.example.scaffold
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelProvider
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
-import com.example.scaffold.datastore.InMemoryKeyValueStore
 import com.example.scaffold.designsystem.ScaffoldSurface
 import com.example.scaffold.designsystem.ScaffoldTheme
-import com.example.scaffold.feature.home.data.HomeRepository
-import com.example.scaffold.feature.home.data.KeyValueHomeLocalDataSource
 import com.example.scaffold.feature.home.presentation.HomeRoute
 import com.example.scaffold.feature.home.presentation.HomeViewModel
-import com.example.scaffold.network.MockNetworkClient
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        val graph = (application as ScaffoldApplication).container
         setContent {
             ScaffoldTheme {
                 ScaffoldSurface {
-                    val navController = rememberNavController()
-                    NavHost(navController = navController, startDestination = "home") {
-                        composable("home") {
-                            val homeViewModel: HomeViewModel = viewModel(factory = HomeViewModelFactory())
-                            HomeRoute(homeViewModel)
+                    // 壳层统一消费系统栏/刘海/键盘安全区，feature 不重复叠加状态栏间距。
+                    Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+                        val navController = rememberNavController()
+                        NavHost(navController = navController, startDestination = "home") {
+                            composable("home") {
+                                val homeViewModel: HomeViewModel = viewModel(factory = graph.homeFactory)
+                                var offline by remember { mutableStateOf(graph.mockClient.isOffline) }
+                                HomeRoute(homeViewModel, offline) {
+                                    offline = !offline
+                                    graph.mockClient.setOffline(offline)
+                                    homeViewModel.reload()
+                                }
+                            }
                         }
                     }
                 }
             }
         }
-    }
-}
-
-/**
- * 首版使用手写组装根依赖，便于学习和替换；规模增大时可在此接入 Hilt/Koin，feature 无需改变。
- */
-private class HomeViewModelFactory : ViewModelProvider.Factory {
-    override fun <T : ViewModel> create(modelClass: Class<T>): T {
-        val local = KeyValueHomeLocalDataSource(InMemoryKeyValueStore())
-        val repository = HomeRepository(MockNetworkClient(), local)
-        @Suppress("UNCHECKED_CAST")
-        return HomeViewModel(repository) as T
     }
 }

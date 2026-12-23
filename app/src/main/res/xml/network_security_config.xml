@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- 默认仅允许 HTTPS；本地联调若确需 HTTP，应添加只针对调试域名的 debug 配置。 -->
+    <base-config cleartextTrafficPermitted="false" />
+</network-security-config>

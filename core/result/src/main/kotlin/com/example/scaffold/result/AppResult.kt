@@ -1,8 +1,8 @@
 package com.example.scaffold.result
 
 /**
- * 统一表达业务结果，调用方只需要处理成功和失败两个分支，避免跨层传播异常。
- * 错误消息由上层决定是否展示；底层日志应使用 errorCode 和 correlationId，避免泄露敏感信息。
+ * 统一表达可恢复业务结果；IO/解析异常由执行器和仓库转换，取消及致命 Error 不应被吞掉。
+ * message/cause 仅供内部处理，UI 根据 errorCode 显示本地文案，用 correlationId 关联排障。
  */
 sealed interface AppResult<out T> {
     data class Success<T>(val value: T) : AppResult<T>
