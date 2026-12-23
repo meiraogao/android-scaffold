@@ -11,8 +11,8 @@ class InMemoryKeyValueStoreTest {
     @Test fun concurrentWritersDoNotLoseIndependentKeys() = runTest {
         val store = InMemoryKeyValueStore()
         coroutineScope {
-            repeat(200) { index -> launch(Dispatchers.Default) { store.write("key-$index", "value-$index") } }
+            repeat(200) { index -> launch(Dispatchers.Default) { store.write("key-$index", "value-$index", null) } }
         }
-        repeat(200) { index -> assertEquals("value-$index", store.read("key-$index")) }
+        repeat(200) { index -> assertEquals("value-$index", store.read("key-$index", null)) }
     }
 }

@@ -58,9 +58,9 @@ docs/                        架构、新增模块、扩展说明及修复验证
 | 本地存储 | DataStore Preferences 1.2，原子落盘、Flow 读取、Mutex 串行读写 | AppContainer 默认已使用；可实现 KeyValueStore 换 Room，失败支持 readResult/writeResult |
 | 导航 | Navigation Compose，app 集中注册、feature 不相互依赖 | 根 NavHost；可改类型安全 route |
 | 图片 | 首版无图片依赖，避免未使用 SDK 进入 APK | 业务需要时加入 Coil，并隔离实现 |
-| 日志 | SafeLog + AndroidLog，最终输出口显式字段白名单 | app 统一注入；Release 保留错误，不打印异常原始 message/cause |
+| 日志 | SafeLog + AndroidLog，最终输出口显式字段白名单 | app 统一注入；Release 保留错误，不打印异常原始 message/cause；异常类名保留，其余栈帧需 mapping.txt + retrace |
 
-**缓存边界：** 默认磁盘文件为 scaffold_debug/scaffold_release.preferences_pb，构建类型隔离，防止演示数据混入发布缓存。JSON 使用独立的 home.items.v1 本地 schema，不复用远端 DTO；测试已关闭并重建 DataStore 验证读回。回退数据保留 fromCache/errorCode/correlationId，损坏文件返回类型化错误，不静默清空。Android 进程恢复和真实设备文件系统仍需设备验收。
+**缓存边界：** 默认磁盘文件为 scaffold_debug/scaffold_release.preferences_pb，构建类型隔离，防止演示数据混入发布缓存。JSON 使用独立的 home.items.v1 本地 schema，不复用远端 DTO；测试已关闭并重建 DataStore 验证读回。回退数据保留 fromCache/errorCode/correlationId，损坏文件返回类型化错误，不静默清空。存储读写接收调用方透传的关联 ID 并写进 storage_completed 日志；已取消的加载不再落盘。错误态与缓存兜底态会把错误码显示在界面上。Android 进程恢复和真实设备文件系统仍需设备验收。
 
 ## 使用真实网络
 
@@ -100,6 +100,8 @@ export SCAFFOLD_KEY_PASSWORD='通过安全的本机/CI密钥注入'
 ```
 
 不要把密钥或上述真实值写入仓库。四项只填一部分会在配置阶段失败；实际签名与发布须由项目 owner 单独配置并验证。
+
+**Release 排障：** Release 产物保留 SourceFile/LineNumberTable 与异常类名（`-keepnames class * extends java.lang.Throwable`），`adb logcat -s Scaffold` 里的 failureReason 与异常类型仍是原始类名；其余业务类的栈帧是混淆名，需要用 `app/build/outputs/mapping/release/mapping.txt` 配合 retrace 还原后再定位代码。请保留每次发布对应的 mapping.txt，否则只能按混淆符号和行号硬猜。
 
 单测包含原有 AppResult/过滤/仓库/ViewModel 状态机回归，以及真实 OkHttp 对本地 MockWebServer 的成功、非 2xx、超时、429 Retry-After、重试、取消与解码失败；DataStore 测试覆盖真实文件重建读取、损坏和并发写，不访问外部服务。`assembleDebugAndroidTest` 可编译检查，但当前没有仪器测试源集/runner；它的成功不代表真机验收。CI 同时配置 Debug/Release 构建、单测、lint 和 Release APK 演示标识扫描，本轮未触发远端 CI。
 

@@ -12,19 +12,22 @@ import com.example.scaffold.feature.home.domain.HomeLoader
 import com.example.scaffold.result.AppResult
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 interface HomeLocalDataSource {
-    suspend fun read(): List<HomeItem>
-    suspend fun save(items: List<HomeItem>)
+    /** correlationId 只用于把存储日志串到本次用户操作上；拿不到就传 null，不伪造。 */
+    suspend fun read(correlationId: String? = null): List<HomeItem>
+    suspend fun save(items: List<HomeItem>, correlationId: String? = null)
 }
 
 /** 真正读写条目 JSON；重建 data source 也能从同一 store 恢复，不依赖额外内存缓存。 */
 class KeyValueHomeLocalDataSource(private val store: KeyValueStore) : HomeLocalDataSource {
-    override suspend fun read(): List<HomeItem> = store.read("home.items.v1")
+    override suspend fun read(correlationId: String?): List<HomeItem> = store.read("home.items.v1", correlationId)
         ?.let(HomeCacheJson::decode).orEmpty()
 
-    override suspend fun save(items: List<HomeItem>) {
-        store.write("home.items.v1", HomeCacheJson.encode(items))
+    override suspend fun save(items: List<HomeItem>, correlationId: String?) {
+        store.write("home.items.v1", HomeCacheJson.encode(items), correlationId)
     }
 }
 
@@ -54,7 +57,12 @@ class HomeRepository(
                 is AppResult.Success -> {
                     val items = result.value.map { HomeItem(it.id, it.title, it.subtitle) }
                     try {
-                        local.save(items)
+                        // 远端已返回但本次操作被取消时不能再落盘：被取消的请求不能留下缓存副作用，
+                        // 否则后续离线加载会读到一次已经作废的响应。
+                        currentCoroutineContext().ensureActive()
+                        local.save(items, correlationId)
+                        // 写入期间被取消同样按取消处理，不能把已取消的加载记成缓存写入成功。
+                        currentCoroutineContext().ensureActive()
                         log.debug("home_cache_saved", log.safeFields(
                             "correlationId" to correlationId, "count" to items.size, "result" to "success",
                         ))
@@ -78,7 +86,7 @@ class HomeRepository(
                         "result" to "failure", "failureReason" to failure.errorCode,
                     ))
                     val cached = try {
-                        local.read()
+                        local.read(correlationId)
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (error: Exception) {

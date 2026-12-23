@@ -12,10 +12,14 @@ import com.example.scaffold.feature.home.domain.HomeItem
 import com.example.scaffold.result.AppResult
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -31,12 +35,12 @@ class HomeRepositoryTest {
         val result = repository.load("trace-1") as AppResult.Success<HomeContent>
         assertEquals(listOf(item), result.value.items)
         assertFalse(result.value.fromCache)
-        assertNotNull(store.read("home.items.v1"))
-        assertEquals(listOf(item), KeyValueHomeLocalDataSource(store).read())
+        assertNotNull(store.read("home.items.v1", null))
+        assertEquals(listOf(item), KeyValueHomeLocalDataSource(store).read(null))
     }
 
     @Test fun failureFallsBackToCacheAndKeepsErrorAndCurrentCorrelationId() = runTest {
-        val cache = local().also { it.save(listOf(item)) }
+        val cache = local().also { it.save(listOf(item), null) }
         val result = HomeRepository(failure(), cache).load("trace-2") as AppResult.Success<HomeContent>
         assertTrue(result.value.fromCache)
         assertEquals(listOf(item), result.value.items)
@@ -56,12 +60,12 @@ class HomeRepositoryTest {
         assertEquals("NETWORK", result.errorCode)
         assertEquals("trace-io", result.correlationId)
         assertTrue(result.cause is IOException)
-        val cache = local().also { it.save(listOf(item)) }
+        val cache = local().also { it.save(listOf(item), null) }
         assertTrue((HomeRepository(remote, cache).load("trace-cache") as AppResult.Success).value.fromCache)
     }
 
     @Test fun corruptCacheKeepsOriginalRemoteErrorInsteadOfCrashing() = runTest {
-        val store = InMemoryKeyValueStore().also { it.write("home.items.v1", "not json") }
+        val store = InMemoryKeyValueStore().also { it.write("home.items.v1", "not json", null) }
         val result = HomeRepository(failure(), KeyValueHomeLocalDataSource(store)).load("trace-corrupt") as AppResult.Failure
         assertEquals("HTTP_503", result.errorCode)
         assertEquals("trace-corrupt", result.correlationId)
@@ -69,8 +73,8 @@ class HomeRepositoryTest {
 
     @Test fun cacheWriteFailureDoesNotDiscardRemoteData() = runTest {
         val store = object : KeyValueStore {
-            override suspend fun read(key: String): String? = null
-            override suspend fun write(key: String, value: String) { throw IOException("disk failure") }
+            override suspend fun read(key: String, correlationId: String?): String? = null
+            override suspend fun write(key: String, value: String, correlationId: String?) { throw IOException("disk failure") }
         }
         val result = HomeRepository(success(), KeyValueHomeLocalDataSource(store)).load("trace-write") as AppResult.Success
         assertEquals(listOf(item), result.value.items)
@@ -78,8 +82,8 @@ class HomeRepositoryTest {
 
     @Test fun cancellationNeverFallsBackToCache() = runTest {
         val cache = object : HomeLocalDataSource {
-            override suspend fun read(): List<HomeItem> = throw AssertionError("取消后不能读缓存")
-            override suspend fun save(items: List<HomeItem>) = Unit
+            override suspend fun read(correlationId: String?): List<HomeItem> = throw AssertionError("取消后不能读缓存")
+            override suspend fun save(items: List<HomeItem>, correlationId: String?) = Unit
         }
         try {
             HomeRepository(HomeRemoteDataSource { throw CancellationException("cancelled") }, cache).load("trace-cancel")
@@ -87,6 +91,36 @@ class HomeRepositoryTest {
         } catch (cancelled: CancellationException) {
             assertEquals("cancelled", cancelled.message)
         }
+    }
+
+    @Test fun cancelledLoadDoesNotWriteCache() = runTest {
+        val store = InMemoryKeyValueStore()
+        // 远端已返回成功但本次加载已被取消：不能落盘，否则后续离线加载会读到一次作废的响应。
+        val remote = HomeRemoteDataSource {
+            currentCoroutineContext().cancel()
+            AppResult.Success(listOf(RemoteHomeItem(item.id, item.title, item.subtitle)))
+        }
+        val job = launch { HomeRepository(remote, KeyValueHomeLocalDataSource(store)).load("trace-cancel-write") }
+        job.join()
+        assertTrue(job.isCancelled)
+        assertNull(store.read("home.items.v1", null))
+    }
+
+    @Test fun storageOperationsReceiveTheCurrentCorrelationId() = runTest {
+        val seen = mutableListOf<Pair<String, String?>>()
+        val store = object : KeyValueStore {
+            override suspend fun read(key: String, correlationId: String?): String? {
+                seen += "read" to correlationId
+                return null
+            }
+            override suspend fun write(key: String, value: String, correlationId: String?) {
+                seen += "write" to correlationId
+            }
+        }
+        val local = KeyValueHomeLocalDataSource(store)
+        HomeRepository(success(), local).load("trace-write-id")
+        HomeRepository(failure(), local).load("trace-read-id")
+        assertEquals(listOf("write" to "trace-write-id", "read" to "trace-read-id"), seen)
     }
 
     @Test fun unexpectedAdapterExceptionIsMapped() = runTest {
