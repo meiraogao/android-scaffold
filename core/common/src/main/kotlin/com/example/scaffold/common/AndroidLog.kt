@@ -1,9 +1,18 @@
 package com.example.scaffold.common
 
 import android.util.Log
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Debug 显示完整事件流，Release 保留错误；所有字段在最终输出口再次经过白名单。 */
 class AndroidLog(private val debugEnabled: Boolean, private val tag: String = "Scaffold") : SafeLog {
+    private val warnedAboutFields = AtomicBoolean(false)
+
+    override fun onFieldsRejected() {
+        // 只告警一次且不打印未知字段名/值，避免将误填的敏感信息带入告警日志。
+        if (debugEnabled && warnedAboutFields.compareAndSet(false, true)) {
+            Log.w(tag, "log_fields_rejected: 新增日志字段须先登记 safeFields 白名单")
+        }
+    }
     override fun debug(event: String, fields: Map<String, Any?>) {
         if (debugEnabled) Log.d(tag, format(event, fields))
     }

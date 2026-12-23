@@ -7,10 +7,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
@@ -18,7 +14,6 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.example.scaffold.designsystem.ScaffoldSurface
 import com.example.scaffold.designsystem.ScaffoldTheme
-import com.example.scaffold.feature.home.presentation.HomeRoute
 import com.example.scaffold.feature.home.presentation.HomeViewModel
 
 class MainActivity : ComponentActivity() {
@@ -35,12 +30,7 @@ class MainActivity : ComponentActivity() {
                         NavHost(navController = navController, startDestination = "home") {
                             composable("home") {
                                 val homeViewModel: HomeViewModel = viewModel(factory = graph.homeFactory)
-                                var offline by remember { mutableStateOf(graph.mockClient.isOffline) }
-                                HomeRoute(homeViewModel, offline) {
-                                    offline = !offline
-                                    graph.mockClient.setOffline(offline)
-                                    homeViewModel.reload()
-                                }
+                                VariantHomeRoute(graph.variantServices, homeViewModel)
                             }
                         }
                     }

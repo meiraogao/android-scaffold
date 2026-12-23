@@ -3,7 +3,7 @@ package com.example.scaffold.datastore
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-/** 本地存储边界；首版内存实现只存活于进程，后续可用 DataStore/Room 实现持久化。 */
+/** 本地存储边界；app 默认注入 DataStore；内存实现仅供测试或明确的临时状态。 */
 interface KeyValueStore {
     suspend fun read(key: String): String?
     suspend fun write(key: String, value: String)

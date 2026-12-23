@@ -24,7 +24,7 @@ class NetworkExecutorTest {
             ids += id
             if (ids.size < 3) throw IOException("sensitive endpoint and token")
             NetworkResponse(200, "42")
-        }, log, retryDelayMillis = 10)
+        }, log, retryDelayMillis = 10, jitterMillis = { it })
         assertEquals(AppResult.Success(42), executor.execute(request, "trace-1", String::toInt))
         assertEquals(listOf("trace-1", "trace-1", "trace-1"), ids)
         assertEquals(30, testScheduler.currentTime)
