@@ -1,0 +1,4 @@
+<resources>
+    <!-- 系统栏图标明暗由 enableEdgeToEdge 跟随配置处理，避免在 API 26 引用 27 的窗口属性。 -->
+    <style name="Theme.AndroidScaffold" parent="Theme.AppCompat.DayNight.NoActionBar" />
+</resources>

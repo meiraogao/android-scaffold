@@ -1,0 +1,11 @@
+<resources>
+    <string name="home_title">Android Scaffold</string>
+    <string name="retry">重试</string>
+    <string name="error_network">网络暂不可用，请稍后重试</string>
+    <string name="error_timeout">请求超时，请稍后重试</string>
+    <string name="error_generic">加载失败，请稍后重试</string>
+    <string name="correlation_id">关联 ID（可长按复制）：%1$s</string>
+    <string name="cached_content_notice">当前显示离线缓存，数据可能不是最新</string>
+    <string name="mock_go_offline">演示离线加载</string>
+    <string name="mock_go_online">恢复模拟网络</string>
+</resources>
